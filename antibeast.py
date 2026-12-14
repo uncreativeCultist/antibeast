@@ -7,15 +7,30 @@ from PIL import Image
 import pytesseract
 import datetime
 import os
+import configHelper
 from dotenv import load_dotenv
+import requests
 
 load_dotenv()
+config_file = "bot.ini"
 token = os.getenv('ANTIBEAST_TOKEN')
+maindir = os.getcwd()
+uid_imgs_dir = os.path.join(maindir, "uid_imgs")
 if token is None:
-    print('You forgot to add the bot token to the "ANTIBEAST_TOKEN" environment variable.')
-    raise SystemExit(1)
+    token = configHelper.read_config(config_file, "BOT", "token", default_value="None")
+    # Why
+    if token is None:
+        print('You forgot to add the bot token to the "ANTIBEAST_TOKEN" environment variable or Config File.')
+        raise SystemExit(1)
 
+if not os.path.isdir(uid_imgs_dir):
+    os.makedirs(uid_imgs_dir)
 img_exts = (".png", ".jpg", ".jpeg", ".webp") # if some insane fuck uses a bitmap image to bypass this istg
+def download_file(url, filename):
+    
+    file_data = requests.get(url, allow_redirects=True)
+    open(filename, 'wb').write(file_data.content)
+    return filename
 def get_image_urls(message):
     urls = []
 
@@ -46,8 +61,8 @@ async def on_message(message):
     timedout=0
     uid = message.author.id
     for image_url in get_image_urls(message):
-        subprocess.run(["curl", f"{image_url}", "-o", f"{uid}"]) # this is a little better ig
-        image = Image.open(f"{uid}")
+        filename = download_file(image_url, os.path.join(uid_imgs_dir, str(uid)))
+        image = Image.open(filename)
         gray_image = image.convert("L")
         text = pytesseract.image_to_string(gray_image)
         clean_text = text.replace("\x0c", "").strip()
@@ -115,6 +130,6 @@ async def on_message(message):
             await user.send(f'Hi there! It looks like you tried to post one of those crypto scam images in "{message.guild}". \nIf this is incorrect, please contact the mod team <3\n\nIf you **did not** attempt to send an image in "{message.guild}" just now, **change your password, your account has been compromised.**')
             await message.delete()
 
-        subprocess.run(["rm", f"{uid}"])
+        os.remove(filename)
         
 client.run(token)
